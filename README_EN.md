@@ -8,7 +8,7 @@
 
 An IntelliJ IDEA plugin that helps you review code efficiently with session management, incremental review, AI-powered review, automated rules, and a comment system
 
-[![Version](https://img.shields.io/badge/version-2026.5.1-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
+[![Version](https://img.shields.io/badge/version-2026.5.4-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
 [![IDEA Version](https://img.shields.io/badge/IDEA-2025.2+-orange.svg)](https://www.jetbrains.com/idea/)
 
 </div>
@@ -70,7 +70,7 @@ Select a review branch and a base branch to create a review session. The plugin 
 - Session data is automatically saved locally and restored after IDEA restarts
 - Multiple review sessions can be managed simultaneously within the same project
 - Review data is isolated between different projects
-- Right-click a session in the list to rename it for easier identification
+- Rename a session at any time: right-click it in the list, or click the session name above the branch info in the statistics panel. A cancelled, empty, or unchanged input is not submitted
 
 ### Status Tracking
 
@@ -300,6 +300,13 @@ After completing the review, click the export button in the toolbar to save the 
 | <img src="images/export.svg" width="16" height="16"> | Export / Sync | Dropdown: export review results as an HTML report, or sync comments to the remote MR/PR |
 | <img src="images/close.svg" width="16" height="16"> | Close Session | Close the current session but preserve data for later |
 
+### Session Search
+
+A search box above the session list filters sessions by **session name**, **review branch**, or **base branch**:
+
+- Case-insensitive substring matching, debounced at 300 ms; `Ctrl/Cmd + F` focuses the box
+- A `matched/total` counter is shown on the right; projects with no matches are hidden entirely and the remaining project nodes expand automatically
+
 ### Filtering
 
 In **Diff Block List** view, filter by review status: All / Unreviewed / Passed / Issues.
@@ -316,6 +323,8 @@ Review Progress: 45/120 blocks (37.5%)
 ```
 
 Completion formula: (Passed + Issues) / Total × 100%
+
+The top of the statistics panel shows the **current session name** above the **branch info** (`review branch → base branch`). Clicking the session name (with an edit icon; it turns into a link color on hover) opens an input dialog to rename the session — equivalent to right-clicking it in the session list.
 
 The statistics panel features a progress bar with dynamic colors, native IDEA icons, and a hover popup for full statistics when the tool window is narrow.
 
@@ -341,206 +350,43 @@ The statistics panel features a progress bar with dynamic colors, native IDEA ic
 
 Auto review uses predefined rules to batch-mark code block statuses, reducing manual effort. You can click the "Auto Review" button in the toolbar to run on all files, or right-click selected files in the file list to run a partial auto review on specific files only.
 
-### Built-in Rules
+### Rule Overview
 
-Rules are organized into seven categories, displayed as a categorized tree in the settings panel.
+Rules are grouped into seven categories (25 in total) and shown as a category tree in the settings panel.
 
----
+| Category | Rule | Description | Default |
+|---|---|---|---|
+| **Security** | Hardcoded Secret Detection | Password assignments, API keys, tokens (incl. bare `token`), private-key PEM literals; known key formats (AWS/GitHub/Google/Slack/Stripe/JWT) and credentials embedded in connection strings | On |
+|  | Prohibit Wildcard Imports (import *) | New `import xxx.*` statements | On |
+| **Code Defect** | Concurrency Bug Detection | Shared mutable state in Spring singleton beans (static and instance fields; instance fields exempt under prototype/request/session scopes) | On |
+|  | Conditional Null Dereference Detection | Potential null dereference along conditional paths | On |
+|  | Precision Trap Detection | Floating-point equality, `BigDecimal` value comparison | On |
+|  | Loop Database Query Detection (N+1) | Database calls issued inside loops | **Off** |
+| **Code Quality** | Debug Code Leftover | `System.out`, `printStackTrace`, bare Kotlin `println` | On |
+|  | TODO / FIXME Comments | Newly added TODO / FIXME comments | On |
+|  | Unused Method/Constant Detection | Dead methods, constants, and `private final` fields | **Off** |
+| **Spring Framework** | Spring Circular Dependency Detection | Circular constructor dependencies between beans | On |
+|  | Spring Injection Issue Detection | Injection style and field visibility | On |
+|  | `@Transactional` Misuse Detection | Self-invocation bypass, rollback configuration | On |
+| **Redis** | Redis Cache Breakdown Detection | Hot keys without mutex or null-value caching | On |
+|  | Redis Missing TTL Detection | `set` calls without an expiry | On |
+|  | Redis Dangerous Command Detection | Blocking or destructive commands such as `KEYS` / `FLUSHALL` | On |
+| **IDE Inspections** | IDE Error Inspection | Runs all IDEA inspections (incl. third-party), error level | On |
+|  | IDE Warning Inspection | Same, warning level | **Off** |
+|  | IDE Weak Warning Inspection | Same, weak-warning level | **Off** |
+| **Auto Pass** | Import Statement Changes | Block contains only `import` additions or removals | On |
+|  | Blank Line / Whitespace Changes | Only whitespace, indentation, or blank-line changes | On |
+|  | Comment Changes | Only comment additions, removals, or edits | On |
+|  | API Doc Annotation Changes | Only Swagger 2.x / OpenAPI 3.0 annotation changes | On |
+|  | Spring Injection Field Changes | Only `@Autowired` / `@Resource` / `@Inject` field changes | On |
+|  | Rename Only | File renamed or moved with no content change | On |
+|  | Document and Test Files | Changes in document files and test directories such as `src/test/` | On |
 
-#### Security
+> The 4 rules marked **Off** are disabled by default and must be enabled in the settings panel.
 
-##### Hardcoded Secret Detection
-
-Detects sensitive credential strings embedded directly in code, preventing secrets from leaking through commits. Covers password assignments, API keys/tokens, JWT/signing keys, private key PEM strings, and common credential keywords.
-
-Excluded scenarios (to reduce false positives): comment lines, Swagger/OpenAPI annotation `example` attribute values, and constants whose variable name suggests regex patterns or placeholders.
-
-##### Prohibit Wildcard Imports (import \*)
-
-Detects new wildcard `import` statements such as `import java.util.*`. Wildcard imports pull in all classes from a package, increasing the risk of naming conflicts and reducing code readability.
-
----
-
-#### Code Defect
-
-Leverages IDEA's PSI (Program Structure Interface) for Java semantic-level analysis, detecting code defects that may cause unintended behavior and are easily missed in manual review.
-
-> All rules in this category depend on the Java PSI API and require a Java-capable IDE (IntelliJ IDEA).
-
-##### Concurrency Bug Detection
-
-Detects `static` non-`final` mutable fields inside Spring Bean classes (singletons). Because Spring Beans are singletons shared across all requests, using thread-unsafe types as `static` fields causes concurrent data corruption.
-
-Applies to classes annotated with: `@Service`, `@Component`, `@Repository`, `@Controller`, `@Configuration`.
-
-Covered scenarios include `static SimpleDateFormat` and `static Calendar` (thread-unsafe, concurrent formatting causes date corruption), as well as `static HashMap`, `static ArrayList`, `static HashSet` (non-thread-safe collections shared globally, leading to data loss or exceptions under concurrency).
-
-##### Conditional Null Dereference Detection
-
-Powered by a **Semantic Analysis Engine** — a cross-method, multi-level tracking engine for null pointer risk detection. Unlike traditional rules that only check single statements or rely on annotations, the engine can analyze whether a called method's return value may be null, and continuously track variable origins through multiple call chain levels to determine null-possible values.
-
-**Key capabilities:**
-
-- **Cross-method tracking**: Analyzes all return paths of called methods — even without annotations, the engine can determine if a return value can be null
-- **Container null-safety**: Understands Map, List, Queue null-safety patterns — recognizes paired guard checks and safe access patterns
-- **Builder chain tracking**: Tracks null propagation through Builder method chains across multiple levels
-- **Stable lookup API detection**: Common container lookup APIs are recognized as contractually nullable even without explicit annotations
-- **Null propagation trace**: When a risk is found, the full propagation path from null source to the usage point is displayed
-
-**About false positives**: While we have implemented multiple strategies to reduce false positives (control flow analysis, guard check recognition, container state tracking, etc.), the inherent limitations of static analysis mean some false positives may still occur. If you encounter one, we welcome your feedback — it helps us keep improving.
-
-##### Precision Trap Detection
-
-Detects five BigDecimal misuse patterns and three additional numeric precision issues:
-
-**BigDecimal misuse:**
-- Double constructor (`new BigDecimal(double)`) causes precision loss; use `BigDecimal.valueOf()` or string constructor instead
-- Reference equality (`==`) instead of `compareTo` for comparison
-- `equals()` compares both value and scale — same numeric value with different scales is considered unequal
-- Single-argument `divide()` throws `ArithmeticException` on non-terminating decimals; always specify scale and rounding mode
-- `intValue()` / `longValue()` truncates fractional parts without rounding
-
-**Floating-point comparison:** IEEE 754 precision errors make direct equality checks (`==`) unreliable
-
-**Integer overflow assigned to long:** Multiplication overflows in `int` space before widening to `long`
-
-**Long field frontend serialization:** `Long` fields (e.g., snowflake IDs) in VO/DTO classes returned to frontend without proper serialization annotation cause ID precision loss in JavaScript, since `Number` cannot safely represent values beyond 2^53-1
-
-##### Loop Database Query Detection (N+1)
-
-Detects database queries issued inside loop boundaries — a leading cause of performance incidents that other static tools cannot detect because they cannot simultaneously understand loop scope and DB call semantics.
-
-Recognized loop forms: standard Java loops (`for` / `while` / `do-while` / `for-each`) and Stream API pipeline operations (`.forEach` / `.stream().map`, etc.).
-
-DB call identification is based on structural evidence: classes implementing Spring Data JPA Repository interfaces, class names ending with `Mapper` / `Repository` / `Dao`, or methods annotated with MyBatis annotations.
+Full detection scope, false-positive exclusions and rule IDs: [Auto Review Rule List](docs/architecture/autoreview/规则清单.md).
 
 ---
-
-#### Code Quality
-
-##### Debug Code Leftover
-
-Detects debug output statements that should not appear in production code, such as `System.out.println`, `System.err.println`, and `e.printStackTrace()`.
-
-##### TODO / FIXME Comments
-
-Detects new `TODO`, `FIXME`, `HACK`, `XXX`, and similar marker comments. During review, these flag unresolved items that should be confirmed: can they be merged now, or must they be addressed before the PR is accepted?
-
-##### Unused Method Detection
-
-Detects newly added or modified methods that have no callers anywhere in the project, via PSI call-graph analysis. Framework-implicit invocations are excluded — Spring endpoints, `@Bean`, `@Scheduled`, JUnit tests, `@Override`, constructors, abstract methods, `main`, `Serializable` lifecycle methods, Lombok-generated code, etc. Matched methods are marked as "Auto Problem" (suggestion level) to help surface likely dead code. Supports Java and Kotlin. Off by default — enable it in Settings.
-
----
-
-#### Spring Framework
-
-Deep analysis rules designed for Spring/Spring Boot projects, using PSI semantic analysis to catch framework usage issues easily missed in manual review.
-
-> All rules in this category depend on the Java PSI API. In IDEs without Java support, they are automatically skipped without affecting other plugin features.
-
-##### Spring Circular Dependency Detection
-
-Detects circular dependencies between Spring Beans, with severity graded by injection type:
-
-- **Constructor injection cycle (Critical)**: throws `BeanCurrentlyInCreationException` at startup — cannot be bypassed, must be refactored
-- **`@Bean` method parameter cycle (Critical)**: `@Bean` methods in a `@Configuration` class depend on each other cyclically — also causes startup failure
-- **Field / Setter injection cycle (Warning)**: application starts but initialization order is non-deterministic; refactoring is recommended
-- **`@Lazy`-mitigated cycle (Info)**: at least one side uses `@Lazy` to break the cycle at runtime; flags the underlying design concern
-
-##### Spring Injection Issue Detection
-
-Detects six categories of common Spring injection problems:
-
-- **Scope mismatch**: a Prototype-scoped Bean is injected into a Singleton Bean, caching the Prototype instance and breaking per-request semantics
-- **Layer violation (Controller → Repository)**: Controller directly depends on Repository, bypassing the Service layer's business encapsulation
-- **Reverse layer dependency**: Repository's call chain reaches Service or Controller; Service's call chain reaches Controller — lower layers calling upper layers violates the layered architecture principle (traced up to 3 hops via call graph)
-- **Ambiguous injection**: an interface has multiple implementations without `@Primary` or `@Qualifier` — throws `NoUniqueBeanDefinitionException` at runtime
-- **Nullable injection without null check**: an `@Autowired(required=false)` field is accessed without a null check — throws NPE when the Bean is absent
-- **Unused injected field**: an injected Bean is never referenced anywhere in the class — dead dependency that adds unnecessary maintenance burden
-
-##### `@Transactional` Misuse Detection
-
-Detects two categories of `@Transactional` misuse:
-
-**Annotation ineffectiveness (transaction silently not applied):**
-
-- **Non-public method**: Spring AOP proxies cannot intercept non-public methods; the annotation has no effect
-- **`static` / `final` method**: CGLIB proxies cannot override `static` methods or methods of `final` classes
-- **Self-invocation**: calling a transactional method via `this.method()` bypasses the proxy entirely
-- **Checked exception without `rollbackFor`**: checked exceptions do not trigger rollback by default; must configure `rollbackFor = Exception.class`
-- **Swallowed exception in catch block**: the exception is caught and suppressed inside the method, so Spring never sees it and does not roll back
-- **`@Async` conflict**: `@Async` and `@Transactional` on the same method causes the async thread to run outside the original transaction context
-
-**Long transaction (network I/O inside transaction):**
-
-Recursively analyzes the call chain of `@Transactional` methods for network I/O operations that hold the database connection longer than necessary:
-
-- **HTTP calls**: `RestTemplate`, `FeignClient`, and similar HTTP clients
-- **RPC calls**: Dubbo `@DubboReference` remote calls
-- **MQ message sends**: `KafkaTemplate.send()`, `RocketMQTemplate.send()`, etc. (both sync and async sends are detected)
-- **Redis operations**: `RedisTemplate` and chained operations (e.g., `opsForValue().set()`, `opsForHash().put()`)
-
-Async boundaries are automatically excluded: calls inside lambdas passed to `Thread`/`ExecutorService`/`CompletableFuture`, and calls to `@Async`-annotated methods.
-
-**Propagation semantic misuse:**
-
-- **`REQUIRES_NEW` called inside a transaction**: the outer transaction is suspended; the inner transaction commits independently — if the outer later rolls back, the inner commit cannot be undone, causing data inconsistency
-- **`NOT_SUPPORTED` called inside a transaction**: the outer transaction is suspended and the method runs without a transaction — operations inside cannot be rolled back
-
----
-
-#### Redis
-
-Designed for Redis usage issues, supporting Java (Spring Data Redis / Jedis), Kotlin, and Go (go-redis).
-
-##### Redis Cache Breakdown Detection
-
-Detects cache breakdown risk in the "cache read → reload → write" pattern. The rule tracks the cache read call, the first assignment after the cache miss, and the cache write call (traced across method boundaries). The reload block must satisfy both conditions below, otherwise an alert is raised:
-
-- **Reload block unprotected by a lock**: under high concurrency, multiple threads simultaneously miss the cache, causing a stampede to the database
-- **Locked but no double-check**: after acquiring the lock, the cache is not re-read to confirm whether another thread has already rebuilt it, causing redundant writes
-
-##### Redis Missing TTL Detection
-
-Detects Redis write operations that do not set an expiration time, preventing keys from permanently consuming memory:
-
-- Calling Set methods with 2 or fewer arguments (no TTL)
-- Using `setIfAbsent` style methods commonly used for distributed locks but missing a timeout
-- Explicitly calling `persist` / `pPersist` to remove the expiration time, making keys permanent
-- Go-redis: calling Set / SetNX with `duration=0`, which means never expire
-
-##### Redis Dangerous Command Detection
-
-Detects three categories of dangerous Redis commands, in both method call and raw command string forms:
-
-- **Data destruction commands** (must never appear in business code): `FLUSHDB`, `FLUSHALL`, `SHUTDOWN`
-- **Full-scan commands** (block the server under large datasets): `KEYS` (O(N) keyspace scan; use `SCAN` instead), `HGETALL` (returns all Hash fields), `SMEMBERS` (returns all Set members)
-
----
-
-#### IDE Inspections
-
-Invokes all inspection tools already loaded in IDEA (including third-party plugins such as SonarLint) and runs them against newly added code blocks:
-
-- **IDE Error Inspection**: reports error-level findings from IDEA's built-in inspections
-- **IDE Warning Inspection**: reports warning-level findings from IDEA's built-in inspections
-- **IDE Weak Warning Inspection**: reports weak-warning-level findings from IDEA's built-in inspections
-
----
-
-#### Auto Pass
-
-Automatically marks code blocks as "Passed" when conditions are met, helping you skip trivial changes:
-
-- **Import Statement Changes**: code block contains only `import` statement additions or removals
-- **Blank Line / Whitespace Changes**: code block contains only whitespace, indentation, or blank line adjustments
-- **Comment Changes**: code block contains only comment additions, removals, or edits
-- **API Doc Annotation Changes**: code block contains only Swagger 2.x / OpenAPI 3.0 annotation changes (`@Api`, `@ApiModelProperty`, `@Schema`, etc.)
-- **Spring Injection Field Changes**: code block contains only `@Autowired` / `@Resource` / `@Inject` field additions/modifications/removals, with no compile errors
-- **Rename Only**: file was renamed or moved with no content changes
-- **Document and Test Files**: document files (`.md`, `.txt`, `.docx`, `.pdf`, etc.) and code under test directories (`src/test/`, `src/androidTest/`, `__tests__/`, etc.) are automatically marked as passed — no manual review needed
-
-**Combined matching**: When a code block contains multiple safe change types simultaneously (e.g., import adjustments + comment edits + doc annotation changes) and no single rule can match independently, multiple rules collaborate to "strip" their respective safe content. If the remaining old and new code are identical, the block is also automatically marked as passed — extending auto-pass coverage to more real-world scenarios.
 
 ### Rule Configuration
 
@@ -788,6 +634,8 @@ Report contents include:
 4. The developer views comments in the Diff view, locating and fixing issues
 
 Importing creates a new session and does not affect locally created sessions.
+
+**Report version compatibility**: reports exported by 2026.5.4 or later (data version 5) require a 2026.5.4+ plugin to import — older plugins reject them with an "update the plugin" message; reports exported earlier (v2–v4) still import normally on newer plugin versions.
 
 ---
 
