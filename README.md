@@ -8,7 +8,7 @@
 
 一款 IntelliJ IDEA 插件，通过会话管理、增量评审、AI 智能评审、自动化规则和评论系统，帮助你高效完成代码评审
 
-[![Version](https://img.shields.io/badge/version-2026.5.1-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
+[![Version](https://img.shields.io/badge/version-2026.5.4-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
 [![IDEA Version](https://img.shields.io/badge/IDEA-2025.2+-orange.svg)](https://www.jetbrains.com/idea/)
 
 </div>
@@ -70,7 +70,7 @@ Code Review Plus 从四个方向解决这些问题：
 - 会话数据自动保存在本地，IDEA 重启后自动恢复
 - 同一个项目可以同时管理多个评审会话
 - 不同项目的评审数据互相独立
-- 会话列表中右键即可修改会话名称，方便标识和区分多个评审
+- 会话名称可随时修改：会话列表中右键，或点击统计面板中分支信息上方的会话名称；取消、留空或名称未变化时不会提交
 
 ### 状态跟踪
 
@@ -302,6 +302,13 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 | <img src="images/export.svg" width="16" height="16">  | 导出 / 同步 | 下拉组：导出 HTML 评审报告，或一键同步评论到远程 MR/PR             |
 | <img src="images/close.svg" width="16" height="16">   | 关闭会话 | 关闭当前会话但保留数据，可稍后恢复                            |
 
+### 会话搜索
+
+工具窗口会话列表顶部提供搜索框，可按**会话名称**、**评审分支**或**基准分支**过滤会话：
+
+- 大小写不敏感的子串匹配，输入以 300 ms 防抖生效，`Ctrl/Cmd + F` 聚焦搜索框
+- 右侧显示 `命中/总数` 计数；无匹配的项目节点整体隐藏，剩余项目节点自动展开
+
 ### 状态筛选
 
 **Diff Block 列表视图**下可按评审状态筛选：全部 / 未评审 / 通过 / 问题。
@@ -318,6 +325,8 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 ```
 
 完成度计算公式：(已确认 + 问题) / 总数 × 100%
+
+统计面板顶部依次展示**当前会话名称**与**分支信息**（`评审分支 → 基准分支`）。点击带编辑图标的会话名称（悬停时变为链接色）即可弹出输入框修改会话名称，与在会话列表中右键重命名等效。
 
 统计面板采用进度条动态颜色变化和 IDEA 原生图标。当工具窗口宽度不足时，鼠标悬停自动弹出浮层显示完整统计信息，不再被截断。
 
@@ -343,211 +352,43 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 
 自动评审通过预定义规则批量标记代码块状态，减少手动操作。可以在工具栏点击"自动评审"按钮对全部文件执行，也可以在文件列表中右键选中的文件执行局部自动评审。
 
-### 内置规则
+### 规则总览
 
-规则按功能分为七大类，在设置面板中以分类树形式展示。
+规则按功能分为七大类，共 25 条，在设置面板中以分类树形式展示。
 
----
+| 分类 | 规则 | 说明 | 默认 |
+|---|---|---|---|
+| **安全** | 硬编码密钥检测 | 密码字段赋值、API Key、Token（含裸 `token`）、私钥 PEM；AWS/GitHub/Google/Slack/Stripe/JWT 等已知密钥格式与连接串内嵌凭据 | 开 |
+|  | 禁止通配符导入（import *） | 新增 `import xxx.*` | 开 |
+| **代码缺陷** | 并发 Bug 检测 | Spring 单例 Bean 共享可变状态（static 与实例字段；prototype 等作用域豁免实例字段） | 开 |
+|  | 条件路径空指针检测 | 条件分支上的潜在空指针解引用 | 开 |
+|  | 精度陷阱检测 | 浮点相等比较、`BigDecimal` 等值判断 | 开 |
+|  | 循环内数据库查询检测（N+1） | 循环体内发起数据库调用 | **关** |
+| **编码质量** | 调试代码残留 | `System.out` / `printStackTrace` / Kotlin 裸 `println` | 开 |
+|  | TODO / FIXME 注释 | 新增的待办注释 | 开 |
+|  | 未使用方法/常量检测 | 死方法、死常量、`private final` 死字段 | **关** |
+| **Spring 框架** | Spring 循环依赖检测 | Bean 构造器循环依赖 | 开 |
+|  | Spring 注入问题检测 | 注入方式与字段可见性 | 开 |
+|  | `@Transactional` 使用问题检测 | 自调用失效、异常回滚配置 | 开 |
+| **Redis 规则** | Redis 缓存击穿检测 | 热点 key 缺少互斥或空值缓存 | 开 |
+|  | Redis 未设置 TTL 检测 | `set` 未带过期时间 | 开 |
+|  | Redis 危险命令检测 | `KEYS` / `FLUSHALL` 等阻塞或清库命令 | 开 |
+| **IDE 检查** | IDE 错误检查 | 调用 IDEA 全部检查器（含 SonarLint 等第三方），错误级别 | 开 |
+|  | IDE 警告检查 | 同上，警告级别 | **关** |
+|  | IDE 弱警告检查 | 同上，弱警告级别 | **关** |
+| **自动通过** | Import 变更 | 代码块仅含 `import` 语句增删 | 开 |
+|  | 空格 / 空行变更 | 仅缩进与空行调整 | 开 |
+|  | 注释变更 | 仅注释内容增删改 | 开 |
+|  | 文档注解变更 | 仅 Swagger 2.x / OpenAPI 3.0 注解变更 | 开 |
+|  | Spring 注入属性变更 | 仅 `@Autowired` / `@Resource` / `@Inject` 字段增删改 | 开 |
+|  | 重命名 | 文件仅重命名或移动，内容不变 | 开 |
+|  | 文档和测试代码 | 文档类文件与 `src/test/` 等测试目录下的变更 | 开 |
 
-#### 安全 (Security)
+> 标 **关** 的 4 条规则默认不启用，需在设置面板手动开启。
 
-##### 硬编码密钥检测
-
-检测代码中直接出现的敏感凭据字符串，防止密钥随代码提交泄漏。覆盖密码字段赋值、API Key / Token、JWT / 签名密钥、私钥 PEM 字符串字面量等场景。
-
-已排除的场景（降低误报）：注释行、Swagger / OpenAPI 注解的 `example` 属性值、变量名含 `PATTERN` / `REGEX` / `EXAMPLE` / `PLACEHOLDER` 关键词的常量。
-
-##### 禁止通配符导入（import *）
-
-检测新增的通配符 `import` 语句，如 `import java.util.*`。通配符导入会引入包内所有类，导致命名冲突风险，且降低代码可读性。
-
----
-
-#### 代码缺陷 (Code Defect)
-
-基于 IDEA PSI（程序结构接口）进行 Java 语义级分析，检测可能导致非预期行为的代码缺陷。
-
-> 本分类下所有规则依赖 Java PSI API，需在支持 Java 的 IDE（IntelliJ IDEA）中使用。
-
-##### 并发 Bug 检测
-
-检测 Spring Bean（单例）类中 `static` 非 `final` 的可变字段。Spring Bean 默认为单例，被所有请求共享，使用线程不安全类型的 `static` 字段会引发并发数据错误。
-
-适用类型：`@Service`、`@Component`、`@Repository`、`@Controller`、`@Configuration` 标注的类。
-
-覆盖场景：`static SimpleDateFormat`、`static Calendar`（线程不安全，并发格式化会互相干扰，导致日期错误）以及 `static HashMap`、`static ArrayList`、`static HashSet`（非线程安全集合被并发读写，导致数据丢失或异常）。
-
-##### 条件路径空指针检测
-
-基于**语义分析引擎**进行跨方法、多层级追踪的空指针风险检测。不同于传统规则仅检查单语句或依赖注解，引擎可以在被调方法内部分析返回值是否为 null，并通过多级调用链持续追踪变量的来源，判断其是否可能为 null。
-
-**核心能力：**
-
-- **跨方法追踪**：分析被调方法的所有返回路径，即使方法没有注解，也能判断返回值是否可能为 null
-- **容器空安全**：识别 Map、List、Queue 等容器操作的 null 安全模式，理解配套的守卫检查和安全访问方式
-- **Builder 链追踪**：识别 Builder 模式中 null 值在多级链式调用间的传播
-- **稳定查找 API 识别**：常见容器查找 API 即使没有注解，也按语义契约识别其可能返回 null
-- **Null 传播链路**：发现问题时显示从 null 来源到最终使用点的完整链路，帮助理解问题根因
-
-**关于误报说明**：虽然我们已从多个维度努力抑制误报（如控制流分析、守卫检查识别、容器状态追踪等），但由于静态分析的固有限制，仍无法完全避免误报。如果你发现误报案例，欢迎反馈，我们将持续优化。
-
-##### 精度陷阱检测
-
-检测五类 BigDecimal 误用和三类数值精度问题：
-
-**BigDecimal 误用：**
-- double 参数构造（使用 `new BigDecimal(double)` 而非 `BigDecimal.valueOf()`）导致精度损失
-- 引用相等比较（`==`）代替 `compareTo` 方法
-- `equals` 比较同时检查值和精度，相同数值不同精度的两个 BigDecimal 会被判为不等
-- 单参数 `divide` 在遇到非终止小数时抛出 `ArithmeticException`
-- 直接调用 `intValue()` / `longValue()` 截断小数而非四舍五入
-
-**浮点数比较：** IEEE 754 精度误差导致直接相等比较（`==`）不可靠
-
-**整数溢出：** int 类型运算结果溢出后再赋给 long，精度已损失
-
-**前端 Long 序列化：** VO/DTO 中返回前端的 Long 字段（如雪花 ID）缺少序列化注解时，JavaScript Number 类型无法安全表示超过 2^53-1 的值，导致前端 ID 失真
-
-##### 循环内数据库查询检测（N+1）
-
-检测在循环体内直接发起数据库查询的场景。N+1 查询是性能事故的高发来源，但其他静态工具因无法同时理解"循环边界"和"DB 调用语义"而无法检测。
-
-识别的循环形态：标准 Java 循环（`for` / `while` / `do-while` / `for-each`）以及 Stream API 流操作（`.forEach` / `.stream().map` 等）。
-
-DB 调用识别基于结构性证据：类实现了 Spring Data JPA 的 Repository 接口、类名以 `Mapper` / `Repository` / `Dao` 结尾、方法标注了 MyBatis 注解等。
-
-> 此规则默认禁用，按需开启。
+每条规则的完整检测口径、误报排除边界与规则 ID 见 [自动评审规则清单](docs/architecture/autoreview/规则清单.md)。
 
 ---
-
-#### 编码质量 (Code Quality)
-
-##### 调试代码残留
-
-检测 `System.out.println`、`System.err.println`、`e.printStackTrace()` 等调试输出语句，防止遗留到生产代码。
-
-##### TODO / FIXME 注释
-
-检测新增的 `TODO`、`FIXME`、`HACK`、`XXX` 等标记注释。评审时用于确认这些待处理事项是否可以随当前代码提交，或是否需要在合并前完成。
-
-##### 未使用方法检测
-
-检测新增或修改的方法在项目内无任何调用方。通过 PSI 语义分析遍历调用图，自动排除框架隐式调用（Spring 端点、`@Bean`、`@Scheduled`、JUnit 测试、`@Override`、构造方法、抽象方法、`main`、`Serializable` 生命周期方法、Lombok 生成代码等）。命中时标记为"自动问题"（建议级），帮助识别疑似死代码。支持 Java 与 Kotlin，默认关闭，可在设置中开启。
-
----
-
-#### Spring 框架 (Spring Framework)
-
-基于 PSI 语义分析，专为 Spring/Spring Boot 项目设计，能发现人工评审中容易遗漏的框架使用问题。
-
-> 本分类下所有规则依赖 Java PSI API，在不含 Java 支持的 IDE 中自动跳过，不影响插件其他功能。
-
-##### Spring 循环依赖检测
-
-检测 Spring Bean 之间的循环依赖，按注入方式分级告警：
-
-- **构造器注入循环（严重）**：应用启动时直接抛出 `BeanCurrentlyInCreationException`，无法规避，必须重构
-- **`@Bean` 方法参数循环（严重）**：`@Configuration` 类中 `@Bean` 方法之间的参数依赖形成循环，同样会导致启动失败
-- **字段注入 / Setter 注入循环（警告）**：应用虽可启动，但存在初始化顺序不确定性，建议重构
-- **`@Lazy` 缓解的循环（提示）**：循环中至少一方加了 `@Lazy`，运行时可绕过，但仍提示潜在的设计问题
-
-##### Spring 注入问题检测
-
-检测六类常见的 Spring 注入问题：
-
-- **Scope 错配**：Prototype Bean 被注入到 Singleton Bean，Prototype 实例被单例缓存，每次请求不再创建新实例，语义与预期不符
-- **分层违反（Controller → Repository）**：Controller 直接依赖 Repository，跳过 Service 层的业务封装
-- **反向分层依赖**：Repository 的调用链路到达 Service 或 Controller、Service 的调用链路到达 Controller——下层调用上层，违反分层架构原则（通过调用图追踪最多 3 层）
-- **模糊注入**：接口有多个实现类，未通过 `@Primary` 或 `@Qualifier` 指定具体实现，运行时抛出 `NoUniqueBeanDefinitionException`
-- **可空注入未判空**：`@Autowired(required=false)` 字段在使用处未经 null 检查，当 Bean 不存在时导致 NPE
-- **未使用的注入字段**：注入的 Bean 在类中从未被引用，属于无效依赖，增加维护负担
-
-##### `@Transactional` 使用问题检测
-
-检测两大类问题：
-
-**注解失效场景（事务不生效）：**
-
-- **非 public 方法**：Spring AOP 基于代理，非 public 方法上的 `@Transactional` 不生效
-- **static / final 方法**：CGLIB 代理无法拦截 `static` 方法或 `final` 类的方法
-- **同类自调用**：`this.methodA()` 绕过代理，事务注解不起作用
-- **受检异常未配置 rollbackFor**：受检异常（`Exception` 子类）默认不触发回滚，需显式配置 `rollbackFor = Exception.class`
-- **catch 块吞没异常**：`try-catch` 捕获并消化了异常，事务感知不到异常，不会回滚
-- **`@Async` 冲突**：`@Async` 与 `@Transactional` 同时标注，异步方法运行在另一个线程，不在原事务上下文中
-
-**长事务（事务内网络 IO）：**
-
-递归分析 `@Transactional` 方法的调用链，检测以下会延长事务连接持有时间的网络 IO 操作：
-
-- **HTTP 调用**：`RestTemplate`、`FeignClient` 等 HTTP 客户端发起的远程调用
-- **RPC 调用**：`@DubboReference` 标注的 Dubbo 远程调用
-- **MQ 消息发送**：`KafkaTemplate.send()`、`RocketMQTemplate.send()` 等（同步/异步均检测）
-- **Redis 操作**：`RedisTemplate` 及其链式操作（如 `opsForValue().set()`、`opsForHash().put()` 等）
-
-自动排除异步边界内的调用（传给 `Thread`/`ExecutorService`/`CompletableFuture` 的 lambda，以及 `@Async` 方法调用）。
-
-**事务传播语义误用：**
-
-- **`REQUIRES_NEW` 在事务内调用**：外层事务被挂起，内层事务独立提交；内层成功、外层回滚时，内层数据无法撤销，易导致数据不一致
-- **`NOT_SUPPORTED` 在事务内调用**：外层事务被挂起，方法在无事务环境中执行，操作无法回滚
-
----
-
-#### Redis 规则 (Redis)
-
-专为 Redis 使用场景设计，覆盖 Java（Spring Data Redis / Jedis）、Kotlin 和 Go（go-redis）主流客户端。
-
-##### Redis 缓存击穿检测
-
-检测"缓存读 → 重载 → 写"模式中的击穿风险。通过 PSI 追踪缓存读取调用、读取后首个赋值点、缓存写入调用（支持跨方法追踪）三个关键要素。从赋值点到写入调用的重载代码块必须满足以下条件，否则告警：
-
-- **重载块未加锁**：高并发下多个线程会同时穿透缓存，重复查询数据库并写入缓存
-- **已加锁但无双重检查**：获取锁后未再次读取缓存确认是否已被其他线程更新，导致重复写入
-
-##### Redis 未设置 TTL 检测
-
-检测写入 Redis 时未设置过期时间的操作，防止 key 永久占用内存：
-
-- 调用 Set 方法时使用 2 参数形式（无 TTL）或 1 参数形式
-- 使用 `setIfAbsent` 等分布式锁常用方法但缺少超时时间
-- 显式调用 `persist` / `pPersist` 移除过期时间，使 key 变为永久存在
-- Go-redis：调用 Set / SetNX 时 `duration=0` 表示永不过期
-
-##### Redis 危险命令检测
-
-检测三类危险 Redis 命令，支持方法调用和原生命令字符串两种形式：
-
-- **数据破坏命令**：`FLUSHDB`、`FLUSHALL`、`SHUTDOWN`——严禁出现在业务代码中
-- **全量扫描命令（高并发/大数据量下阻塞服务器）**：
-  - `KEYS` — O(N) 全量扫描 keyspace，应改用 `SCAN` 游标迭代
-  - `HGETALL` — 一次返回 Hash 全量字段，字段数量大时响应体过大
-  - `SMEMBERS` — 一次返回 Set 全量成员，需注意数据量
-
----
-
-#### IDE 检查 (IDE Inspections)
-
-直接调用 IDEA 已加载的所有检查器（包括 SonarLint 等第三方插件），在新增代码块上运行并报告问题：
-
-- **IDE 错误检查**：报告 IDEA 内置检查发现的错误级别问题
-- **IDE 警告检查**：报告 IDEA 内置检查发现的警告级别问题
-- **IDE 弱警告检查**：报告 IDEA 内置检查发现的弱警告级别问题
-
----
-
-#### 自动通过 (Auto Pass)
-
-符合条件时自动标记为"通过"，帮助跳过无关紧要的变更：
-
-- **Import 变更**：代码块仅包含 `import` 语句的增删
-- **空格 / 空行变更**：代码块仅包含空格、缩进、空行的调整
-- **注释变更**：代码块仅包含注释内容的增删改
-- **文档注解变更**：代码块仅包含 Swagger 2.x / OpenAPI 3.0 文档注解（`@Api`、`@ApiModelProperty`、`@Schema` 等）的变更
-- **Spring 注入属性变更**：代码块仅包含 `@Autowired` / `@Resource` / `@Inject` 注入字段的增删改，且无编译错误
-- **重命名**：文件仅重命名或移动，内容未发生变化
-- **文档和测试代码**：文档类型文件（`.md`、`.txt`、`.docx`、`.pdf` 等）以及测试目录（`src/test/`、`src/androidTest/`、`__tests__/` 等）下的代码变更，自动标记为通过，无需人工检查
-
-**组合匹配**：当一个代码块同时包含多种安全变更（如 import 调整 + 注释修改 + 文档注解变更），单条规则无法独立匹配时，多条规则会协作"剥离"各自负责的内容。如果剥离后新旧代码完全一致，该代码块也会被自动标记为通过，覆盖更多实际场景。
 
 ### 规则配置
 
@@ -796,6 +637,8 @@ AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需�
 4. 开发者在 Diff 视图中查看评论，定位并修复问题
 
 导入会新增一个会话，不会影响本地创建的会话。
+
+**报告版本兼容**：2026.5.4 起导出的报告（数据版本 5）需 2026.5.4 及以上插件导入，旧版本插件打开会提示更新插件；此前导出的 v2–v4 报告在新版本插件上仍可正常导入。
 
 ---
 
