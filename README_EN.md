@@ -8,7 +8,7 @@
 
 An IntelliJ IDEA plugin that helps you review code efficiently with session management, incremental review, AI-powered review, automated rules, and a comment system
 
-[![Version](https://img.shields.io/badge/version-2026.5.4-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
+[![Version](https://img.shields.io/badge/version-2026.5.7-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
 [![IDEA Version](https://img.shields.io/badge/IDEA-2025.2+-orange.svg)](https://www.jetbrains.com/idea/)
 
 </div>
@@ -70,6 +70,7 @@ Select a review branch and a base branch to create a review session. The plugin 
 - Session data is automatically saved locally and restored after IDEA restarts
 - Multiple review sessions can be managed simultaneously within the same project
 - Review data is isolated between different projects
+- Projects checked out with `git worktree` are supported: when `.git` is a file pointing at the worktree's gitdir, the project is still recognized as a Git repository; starting a review from a linked worktree defaults the source branch to the branch checked out in that worktree
 - Rename a session at any time: right-click it in the list, or click the session name above the branch info in the statistics panel. A cancelled, empty, or unchanged input is not submitted
 
 ### Status Tracking
@@ -132,6 +133,8 @@ Priority can be set when adding a comment and changed afterward. Issues submitte
 
 **Floating comments**: When a comment's associated code block changes after a branch update, the comment is preserved but marked as "floating". You can still view the original code as it was when the comment was created.
 
+**Comment icons in source editors**: With "Show comment icons in source editors" enabled and the current branch matching the review session, the plugin shows the session's comment icons in the gutter of source files. Click an icon to open the comment details; right-click to mark status, delete, or sync. Icons are mapped between the session snapshot and the current document, so dirty files, unsaved edits, and session refreshes keep them on the right line; they are hidden when the branch does not match or the comment's anchor line has been deleted. Off by default.
+
 ### Remote MR/PR Review [GitLab & GitHub]
 
 Turn an existing GitLab Merge Request or GitHub Pull Request into a local review session, then sync comments back to the remote — closing the review loop end to end.
@@ -177,7 +180,7 @@ Advantages of using AI Review within the plugin:
 2. Comments created before AI Review starts are passed to the AI. The AI uses this information to avoid re-flagging already-discovered issues while helping surface additional problems.
 3. After review, the AI submits its findings. This makes review artifact management straightforward and provides data support for future re-reviews.
 
-AI Review supports both **Claude Code CLI** (Anthropic) and **Codex CLI** (OpenAI) — switch freely in settings, or mix and match for review vs. fix. AI agents communicate with the plugin via CLI Skills or the MCP protocol. A countdown timer in the output panel shows real-time remaining review time. The review tree distinguishes folder types (module roots, source roots, test source roots) with their own icons for a clearer directory structure.
+AI Review supports **Claude Code CLI** (Anthropic), **Codex CLI** (OpenAI), and **OpenCode V2** (the `opencode` CLI) — switch freely in settings, or mix and match for review vs. fix. AI agents communicate with the plugin via CLI Skills or the MCP protocol (OpenCode uses MCP only). A countdown timer in the output panel shows real-time remaining review time. The review tree distinguishes folder types (module roots, source roots, test source roots) with their own icons for a clearer directory structure.
 
 > **Prerequisites**: Install and configure the CLI tool of your choice. See the [AI Review](#ai-review-premium) section for details.
 
@@ -294,7 +297,7 @@ After completing the review, click the export button in the toolbar to save the 
 | <img src="images/delete.svg" width="16" height="16"> | Delete Session | Delete the current session and all associated data |
 | <img src="images/run.svg" width="16" height="16"> | Review Actions | Dropdown menu grouping Auto Review, AI Review, and AI Fix; tooltip shows the current reason when unavailable |
 | <img src="images/run.svg" width="16" height="16"> | Auto Review | Run predefined auto review rules on the current session (fast, rule-based) |
-| <img src="images/run.svg" width="16" height="16"> | AI Review | Start AI review — Claude Code CLI reviews all unreviewed blocks autonomously [Premium] |
+| <img src="images/run.svg" width="16" height="16"> | AI Review | Start AI review — Claude Code CLI / Codex CLI / OpenCode V2 reviews all unreviewed blocks autonomously [Premium] |
 | <img src="images/show.svg" width="16" height="16"> | Switch View | Toggle between Diff Block List and Comment List |
 | <img src="images/filter.svg" width="16" height="16"> | Filter | Filter files by review status or change type |
 | <img src="images/export.svg" width="16" height="16"> | Export / Sync | Dropdown: export review results as an HTML report, or sync comments to the remote MR/PR |
@@ -312,6 +315,15 @@ A search box above the session list filters sessions by **session name**, **revi
 In **Diff Block List** view, filter by review status: All / Unreviewed / Passed / Issues.
 
 In **Comment List** view, filter by comment status: Pending / No Action Needed / Resolved, or by change type.
+
+### Session Detail Search
+
+The search box above the session detail view matches **file paths**, **comment text**, and **code content** (lowest priority; only in the Diff Block List view).
+
+- Code search looks only at the new side of the session's files. A query shorter than 3 characters after trimming does not trigger it; hits are computed in the background, can be cancelled, and may be marked as partial results.
+- The current branch must match the session's review branch. When the workspace commit equals the session snapshot and the file has no local edits, only matching Diff Blocks are shown; otherwise the hit degrades to file-level (the whole file's diff is shown instead of hiding it).
+- When you open a matched file or block, every hit is highlighted on the right side of the diff with the same colors as Find in File (up to 1000 hits per file).
+- The counter next to the search box explains why code search is unavailable, whether it is still running, whether the result is partial, and whether it fell back to file-level.
 
 ### Statistics Panel
 
@@ -352,7 +364,7 @@ Auto review uses predefined rules to batch-mark code block statuses, reducing ma
 
 ### Rule Overview
 
-Rules are grouped into seven categories (25 in total) and shown as a category tree in the settings panel.
+Rules are grouped into seven categories and shown as a category tree in the settings panel.
 
 | Category | Rule | Description | Default |
 |---|---|---|---|
@@ -360,17 +372,18 @@ Rules are grouped into seven categories (25 in total) and shown as a category tr
 |  | Prohibit Wildcard Imports (import *) | New `import xxx.*` statements | On |
 | **Code Defect** | Concurrency Bug Detection | Shared mutable state in Spring singleton beans (static and instance fields; instance fields exempt under prototype/request/session scopes) | On |
 |  | Conditional Null Dereference Detection | Potential null dereference along conditional paths | On |
-|  | Precision Trap Detection | Floating-point equality, `BigDecimal` value comparison | On |
-|  | Loop Database Query Detection (N+1) | Database calls issued inside loops | **Off** |
+|  | Precision Trap Detection | Floating-point equality, `BigDecimal` misuse (incl. `new BigDecimal(double, MathContext)`), int multiplication overflow into long, Long fields returned to the frontend without a serialization annotation | On |
+|  | Loop Database Query Detection (N+1) | Database calls issued inside loops (`JdbcTemplate` / `EntityManager` / `SqlSession` / `MongoTemplate`, `@Mapper`, Stream and method-reference bounds) | On |
+|  | Database Query Condition Degradation Detection | IN conditions without null/empty checks, and Wrapper / Example conditions that are all conditional and may degrade to a full table scan or full-table write; covers MyBatis-Plus, tk.mybatis Example, annotation SQL and Mapper XML | **Off** |
 | **Code Quality** | Debug Code Leftover | `System.out`, `printStackTrace`, bare Kotlin `println` | On |
 |  | TODO / FIXME Comments | Newly added TODO / FIXME comments | On |
 |  | Unused Method/Constant Detection | Dead methods, constants, and `private final` fields | **Off** |
-| **Spring Framework** | Spring Circular Dependency Detection | Circular constructor dependencies between beans | On |
+| **Spring Framework** | Spring Circular Dependency Detection | Circular constructor dependencies between beans; edges via `@Import` / `@Bean` / deferred lookup (`ObjectProvider`, `@Lookup`, `getBean(X.class)`) | On |
 |  | Spring Injection Issue Detection | Injection style and field visibility | On |
-|  | `@Transactional` Misuse Detection | Self-invocation bypass, rollback configuration | On |
-| **Redis** | Redis Cache Breakdown Detection | Hot keys without mutex or null-value caching | On |
-|  | Redis Missing TTL Detection | `set` calls without an expiry | On |
-|  | Redis Dangerous Command Detection | Blocking or destructive commands such as `KEYS` / `FLUSHALL` | On |
+|  | `@Transactional` Misuse Detection | Self-invocation bypass (incl. class-level annotations and inheritance chains), rollback configuration, writes inside `readOnly` | On |
+| **Redis** | Redis Cache Breakdown Detection | Hot keys without mutex or null-value caching (a lock must still be held; released locks no longer count as locked) | On |
+|  | Redis Missing TTL Detection | `set` calls without an expiry (Spring Data Redis / Jedis / Redisson; Hash-style APIs without TTL overloads are excluded) | On |
+|  | Redis Dangerous Command Detection | Blocking, destructive or administrative commands such as `KEYS` / `FLUSHALL` / `CONFIG` / `MONITOR` (destructive ones reported as mandatory) | On |
 | **IDE Inspections** | IDE Error Inspection | Runs all IDEA inspections (incl. third-party), error level | On |
 |  | IDE Warning Inspection | Same, warning level | **Off** |
 |  | IDE Weak Warning Inspection | Same, weak-warning level | **Off** |
@@ -382,7 +395,11 @@ Rules are grouped into seven categories (25 in total) and shown as a category tr
 |  | Rename Only | File renamed or moved with no content change | On |
 |  | Document and Test Files | Changes in document files and test directories such as `src/test/` | On |
 
-> The 4 rules marked **Off** are disabled by default and must be enabled in the settings panel.
+> Rules marked **Off** are disabled by default and must be enabled in the settings panel.
+>
+> Note: `LOOP_DB_QUERY` (Loop Database Query Detection) is now on by default as of this release, but this **only affects fresh installs** — the enabled-rules list is persisted configuration, so existing users keep their current on/off state after upgrading.
+>
+> Note: `DB_CONDITION_DEGRADATION` (Database Query Condition Degradation Detection) is experimental and off by default; dynamic-condition queries are widespread in existing projects, so its false-positive surface needs real-world corpus validation before considering it for the default set.
 
 Full detection scope, false-positive exclusions and rule IDs: [Auto Review Rule List](docs/architecture/autoreview/规则清单.md).
 
@@ -407,7 +424,7 @@ Go to `Settings` → `Tools` → `Code Review Plus`, in the Auto Review Settings
 
 AI Review uses AI CLI combined with the plugin's embedded **MCP Server** to perform fully autonomous code review. Three expert agents run in parallel across the code quality, security, and database dimensions, automatically surfacing deep issues that are easy to miss manually.
 
-Both **Claude Code CLI** (Anthropic) and **Codex CLI** (OpenAI) are supported as AI engines — configure the one that matches your setup.
+**Claude Code CLI** (Anthropic), **Codex CLI** (OpenAI), and **OpenCode V2** (the `opencode` CLI) are all supported as AI engines — configure the one that matches your setup, and choose review vs. fix engines independently.
 
 ### Prerequisites
 
@@ -428,9 +445,25 @@ Follow the [Codex CLI documentation](https://github.com/openai/codex) to install
 codex --version    # confirms the command is found
 ```
 
+**Using OpenCode V2**
+
+Install **V2** (V1 is not supported) from the [OpenCode documentation](https://opencode.ai/docs/), then log in to your model provider:
+```bash
+opencode --version              # should print opencode v2.x.x
+opencode auth login             # log in to the provider (e.g. opencode-go)
+opencode models                 # confirm the provider/model you plan to use is listed
+```
+
+OpenCode settings:
+- **Start Command**: defaults to `opencode`. If `opencode` is not on IDEA's `PATH`, enter the absolute path to the binary. Windows Desktop users can point to the bundled sidecar: `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe` (same version as the CLI).
+- **Model (required)**: `provider/model`, optionally `provider/model#variant` (e.g. `opencode-go/deepseek-v4.1-flash`). There is no "use default model" switch; an empty model or a model missing from `opencode models` blocks startup with an actionable error.
+- OpenCode talks to the plugin over **MCP only**; if the global interaction mode is Skill, the plugin falls back to MCP and tells you once.
+- The project-root `AGENTS.md` is loaded for review / fix. The plugin does not modify your `~/.config/opencode` or the project `opencode.json`.
+- Sessions may be written to your OpenCode database (the plugin does not isolate the database); clean them up in OpenCode if this matters to you.
+
 **Verify connectivity from plugin settings**
 
-Go to `Settings → Tools → Code Review Plus → AI Review`, then click the **Validate** button next to the relevant "Start Command" field. The plugin will run a version check to confirm the binary is reachable.
+Go to `Settings → Tools → Code Review Plus → AI Settings`, then click the **Validate / Test** button next to the relevant "Start Command" field. The plugin will run a version check to confirm the binary is reachable.
 
 If the command works in terminal but validation fails, IDEA's `PATH` likely differs from your shell's. Set the "Start Command" to the full binary path (e.g., `/usr/local/bin/claude`).
 
@@ -440,7 +473,7 @@ AI Review is a premium feature and requires a valid Code Review Plus Premium lic
 
 **⚠️ Data Security Notice**
 
-AI Review sends your code's diff content to the Claude API for analysis. **Before using this feature, ensure it complies with your organization's data security policies**, including but not limited to: code confidentiality agreements and data transfer restrictions. If in doubt, consult your internal security team or legal department first.
+AI Review sends your code's diff content to the model provider behind the AI engine you selected (Claude Code, Codex, or OpenCode). **Before using this feature, ensure it complies with your organization's data security policies**, including but not limited to: code confidentiality agreements and data transfer restrictions. If in doubt, consult your internal security team or legal department first.
 
 ### How It Works
 
@@ -450,9 +483,9 @@ IDEA Plugin
   ├─ Starts HTTP API Server (localhost:random port)
   │    └─ Provides 3 endpoints: start_review / get_review_blocks / submit_problem
   │
-  └─ Starts 3 AI CLI subprocesses in parallel
+  └─ Starts 3 AI CLI subprocesses in parallel (Claude Code CLI / Codex CLI / OpenCode V2, per settings)
        │
-       ├─ [Communication] MCP tool calls or Skill invocations (both supported)
+       ├─ [Communication] MCP tool calls or Skill invocations (Claude / Codex support both; OpenCode is MCP-only)
        │
        ├─ Code Quality Review Expert Agent
        ├─ Security & Stability Review Expert Agent
@@ -467,6 +500,14 @@ IDEA Plugin
 
 Issues found by each agent are automatically committed to the plugin database and trigger a UI refresh. Problem blocks are marked with "Auto Issues" status.
 
+> OpenCode uses a slightly different process model: each review batch starts a private `opencode serve` bound to `127.0.0.1` only (random port + random password), and the three experts reuse it through `opencode run --server`. The plugin waits for the MCP connection to become ready before starting any expert, so the first sessions always see the tools. OpenCode exposes the MCP tools with a `crp_` prefix (e.g. `crp_crp-start-review`); the plugin rewrites the prompts accordingly.
+
+### Review Snapshot & Workspace
+
+AI Review pins the snapshot commit recorded when the session was created: the current branch must match, and `HEAD` must equal the session's `sourceCommit`. If the branch has moved on, the plugin asks you to refresh the session or switch back to the snapshot commit instead of silently reviewing different code.
+
+Uncommitted edits no longer block a review: reviewed files are marked as having uncommitted changes, and the AI reads them from the snapshot with read-only git commands. Clients without shell / git access skip those files and list them in the result. Snapshot, Node.js, unreviewed-block and CLI validation all run in the background, so starting a review never freezes the IDE.
+
 ### Usage
 
 #### Full AI Review
@@ -479,7 +520,7 @@ Right-click one or more file nodes in the file tree and select **AI Review Selec
 
 #### Real-Time Output
 
-Once review starts, a live output dialog appears with three tabs (Code Quality, Security & Stability, Database), each streaming the corresponding agent's log. Tool calls are shown in a compact format (`● start_review()`, `● submit_problem()`). A completion summary with duration and cost is displayed when each agent finishes.
+Once review starts, a live output dialog appears with three expert tabs (Code Quality, Security & Stability, Database) plus a **Summary** tab. The expert tabs stream each agent's log, with tool calls shown in a compact format (`● start_review()`, `● submit_problem()`); Summary reports the overall result and reason, total duration, and each expert's duration / exit code / output size / dropped lines, MCP tool calls and successful submissions, and provider-reported tokens / cost (`-` when not reported). Every run also writes one `AI_REVIEW_SUMMARY` line to the IDE log for easy copying into a report.
 
 If the dialog is minimized, a notification with a "View Output" action lets you reopen it at any time.
 
@@ -489,13 +530,13 @@ AI Review only processes **UNREVIEWED** blocks. Blocks already marked as Passed 
 
 ### Configuration
 
-Go to `Settings → Tools → Code Review Plus → AI Review`:
+Go to `Settings → Tools → Code Review Plus → AI Settings` for global configuration:
 
 **AI Engine Selection**
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| Review Engine | CLI tool for AI Review: Claude Code CLI or Codex CLI | Claude Code CLI |
+| Review Engine | CLI tool for AI Review: Claude Code CLI / Codex CLI / OpenCode V2 | Claude Code CLI |
 | Fix Engine | CLI tool for AI Auto-Fix: can be set independently from the review engine | Claude Code CLI |
 
 **Claude Code CLI Settings**
@@ -512,15 +553,26 @@ Go to `Settings → Tools → Code Review Plus → AI Review`:
 | Start Command | Path to the `codex` binary; use full path if it isn't in PATH | `codex` |
 | Model | Model to use (e.g. `o4-mini`); leave blank for CLI default | Blank (CLI default) |
 
+**OpenCode V2 Settings**
+
+| Setting | Description | Default |
+|---------|-------------|---------|
+| Start Command | Path to the OpenCode V2 binary; use full path if `opencode` isn't in PATH. Windows Desktop users can use `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe` | `opencode` |
+| Model | **Required**, `provider/model`, optionally `provider/model#variant` (e.g. `opencode-go/deepseek-v4.1-flash`); the model must exist in `opencode models` | Blank (must be filled) |
+
+> The **Test** button on the OpenCode tab runs a four-step end-to-end chain test: version gate → start the MCP server → start the private server and wait for MCP readiness → invoke the prefixed tools via `run --server` → clean up. It is more thorough than the Claude / Codex tests; run it once after first-time setup.
+
 **Shared Settings**
 
 | Setting | Description | Default |
 |---------|-------------|---------|
 | Enable AI Review | Global on/off switch | Enabled |
-| Prompt Language | Output language for review findings: `zh` for Chinese, `en` for English | Follows IDE locale |
+| AI Comment Language | Language used for AI-created review comments: `zh` for Chinese, `en` for English | Follows IDE locale |
 | Timeout (minutes) | Maximum wait time per session; leave blank for adaptive timeout (5 min per 50 files, min 5 min) | Adaptive |
 
-**Project-Level Settings**
+**Project-Level Settings (Review Expert Settings)**
+
+Project-level settings live in the subpage under global AI Settings: `Settings → Tools → Code Review Plus → AI Settings → Review Expert Settings`. They apply only to the current project and are not shared with other projects.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
@@ -531,7 +583,7 @@ Go to `Settings → Tools → Code Review Plus → AI Review`:
 
 ### Custom Rules
 
-Custom rules are project-level and let teams add extra review requirements for the AI experts, such as team-specific coding conventions, database access constraints, or architectural rules. These rules are injected into all three experts' system prompts simultaneously.
+Custom rules are project-level and are maintained in `Settings → Tools → Code Review Plus → AI Settings → Review Expert Settings`. They let teams add extra review requirements for the AI experts, such as team-specific coding conventions, database access constraints, or architectural rules. These rules are injected into all three experts' system prompts simultaneously.
 
 ### What Each Expert Reviews
 
@@ -574,7 +626,7 @@ Focused on database operation issues, for example:
 
 Once AI Review surfaces issues, you can let AI fix the code directly — no manual search, no line-by-line editing. AI Auto-Fix reads the problem description and line numbers from each comment, then edits the source files on your behalf.
 
-The same AI engines supported by AI Review are available for Auto-Fix: **Claude Code CLI** or **Codex CLI**, configured independently in settings.
+The same AI engines supported by AI Review are available for Auto-Fix: **Claude Code CLI**, **Codex CLI**, or **OpenCode V2**, configured independently in settings.
 
 ### How to Use
 
@@ -588,7 +640,7 @@ Right-click one or more comments in the Comment List and select **AI Fix Selecte
 
 ### How It Works
 
-- Runs concurrently by file — up to 5 files are processed at a time; within each file, issues are addressed in line-number order
+- Files are processed one at a time (serially); within each file, issues are addressed in line-number order. Fix agents may run project builds, so serial execution avoids build contention — total time is roughly the sum of the per-file times
 - Progress streams in real time to an output panel; you can monitor the AI's actions as they happen
 - After completion, the file list refreshes automatically — inspect the diff to confirm the changes
 - Only local source files are modified; nothing is committed or pushed automatically
@@ -648,15 +700,24 @@ Go to `Settings` → `Tools` → `Code Review Plus` to configure:
 |---------|-------------|---------|
 | Export Report Language | Language used for exported reports | English |
 | Mark as Issues on Comment | Automatically mark the associated diff block as "Issues" when adding a comment | Off |
+| Show Comment Icons in Source Editors | Show review comment icons in the gutter of source files when the current branch matches the review session; no DB/Git/mapping work is done while off | Off |
 | Show Diff Block Toolbar | Display a quick action toolbar on the left side of each diff block in the Diff view for fast diff block navigation | Off |
+| Review Status Filter Settings | Dropdown for the filter scope: Filter Files (default, show all diff blocks in matching files) or Filter Diffs (show only matching diff blocks; files without a matching diff are hidden too); change-type and path filters still apply at file level | Filter Files |
 | Branch Update Check | Automatically detect new remote/local branch commits and show a reminder | On |
 | Auto-Refresh on Branch Update | Auto-refresh the session when branch updates are detected, no manual click needed | Off |
 | Diff Block Split Optimization | Split newly added Java/Kotlin source files and pure-addition hunks in modified files by method/constructor/inner class for finer review granularity | Off |
 | Default Export Directory | Choose between relative path or fixed path | Relative |
 | Auto Review Rule Settings | Configure auto review rule toggles and global options | See above |
-| AI Review Settings | Configure AI engine (Claude Code CLI / Codex CLI), model, expert toggles, and custom rules | See above |
+| AI Settings | Configure global AI engine (Claude Code CLI / Codex CLI / OpenCode V2), model, interaction mode, and shared options | See above |
+| Review Expert Settings (project-level subpage) | Configure project-level review expert toggles and custom rules | See above |
 | AI Auto-Fix Settings | Configure the fix engine (can differ from the review engine); the toolbar and comment context menu show the Fix button only when this is enabled | Off |
 | Remote Platform Settings | Manage GitLab/GitHub connections and tokens (Add / Edit / Remove / Test Connection), fine-grained token support; tokens stored securely in IDEA PasswordSafe | See above |
+
+### Experimental Toolkit
+
+`Tools` → `Code Review Plus` → `Experimental Features...` hosts tools that are still under validation. All are off by default:
+
+- **Copy Code Coordinates**: when enabled, an editor context-menu item copies the current line as `project-relative-path:line`, or the selected code block as `project-relative-path:start-end`. Paths use forward slashes and fall back to an absolute path for files outside the project, so the result can be pasted directly to an AI agent to locate the code.
 
 ---
 
@@ -705,7 +766,7 @@ When there are many changed files:
 - **Enable "Mark as Issues on Comment"**: Automatically marks the code block as "Issues" when you write a comment, saving one click
 - **Use the Comment List view**: View all comments in one place, quickly locate unresolved issues
 - **Clean up floating comments regularly**: Delete floating comments that are no longer needed after code updates
-- **Configure auto review rules**: Enable rules that match your team's coding standards to reduce repetitive work
+- **Enable "Copy Code Coordinates"**: after turning it on under `Tools` → `Code Review Plus` → `Experimental Features...`, copy the current line or code block as `path:line` / `path:start-end` and paste it to an AI agent for precise code location
 
 ---
 
@@ -749,7 +810,7 @@ When a comment's associated code block changes or is deleted after a branch upda
 
 ### What are IDE Inspection Rules (Platform Error/Warning)?
 
-These three rules leverage IDEA's built-in code inspection capabilities to analyze newly added code. They invoke all inspection tools loaded in IDEA (including inspections registered by third-party plugins such as SonarLint), running them on new code blocks and reporting issues. If you have code inspection plugins like SonarLint installed, their findings may also be captured by auto review.
+The IDE inspection rules leverage IDEA's built-in code inspection capabilities to analyze newly added code. They invoke all inspection tools loaded in IDEA (including inspections registered by third-party plugins such as SonarLint), running them on new code blocks and reporting issues. If you have code inspection plugins like SonarLint installed, their findings may also be captured by auto review.
 
 ### Do Spring rules require additional configuration?
 
@@ -761,11 +822,11 @@ The impact is minimal. Diff computation uses the Git command line, database oper
 
 ### Does AI Review require an internet connection?
 
-Yes. AI Review invokes the configured AI CLI, which connects to the corresponding API server (Anthropic for Claude Code, OpenAI for Codex). The plugin itself (MCP Server and database) runs entirely locally — only the CLI subprocess makes outbound API requests.
+Yes. AI Review invokes the configured AI CLI, which connects to the corresponding model provider (Anthropic for Claude Code, OpenAI for Codex, or your logged-in OpenCode provider). The plugin itself (MCP Server, OpenCode private server, and database) runs entirely locally — only the CLI subprocess makes outbound API requests.
 
 ### Does AI Review incur API costs?
 
-Yes. AI Review consumes API tokens from the provider you choose (Anthropic for Claude Code, OpenAI for Codex), which incur charges. Actual costs depend on code volume and the model selected — typically $0.01–$0.50 per review session. The output dialog shows the total cost for each completed session.
+Yes. AI Review consumes API tokens from the provider you choose (Anthropic for Claude Code, OpenAI for Codex, or your OpenCode provider), which incur charges. Actual costs depend on code volume and the model selected — typically $0.01–$0.50 per review session. The output dialog shows the total cost for each completed session (OpenCode event streams also report per-step cost / tokens).
 
 ### How long does AI Review take?
 
@@ -790,9 +851,9 @@ AI Review **finds** issues; AI Auto-Fix **resolves** them. The two are triggered
 
 Yes, AI Auto-Fix writes changes directly to local source files. We recommend ensuring your working tree is clean (or stashed) before running it so you have a rollback point. Always review and verify the AI's changes before committing.
 
-### Which is better — Codex CLI or Claude Code CLI?
+### Which is better — Claude Code CLI, Codex CLI, or OpenCode?
 
-Both are capable. Claude Code generally has stronger autonomous tool-use and code reasoning; Codex is a natural fit if you already have an OpenAI API key. Choose based on your team's existing API access, and feel free to mix them (e.g., Claude for review, Codex for auto-fix).
+All three are capable. Claude Code generally has stronger autonomous tool-use and code reasoning; Codex is a natural fit if you already have an OpenAI API key; OpenCode V2 fits teams already using OpenCode or wanting one shared provider / login state (its model is required and validated against `opencode models`). Choose based on your team's existing API access, and feel free to mix them (e.g., Claude for review, OpenCode for auto-fix).
 
 ### AI Review says "branch mismatch" — what do I do?
 
@@ -800,8 +861,15 @@ AI Review validates that the current Git branch matches the review session's bra
 
 ### AI Review says the CLI is not found — what do I do?
 
-1. Run `claude --version` (or `codex --version`) in a terminal to verify the command is available. If it fails, the CLI is not yet set up — follow the respective installation guide
-2. If the terminal works but the plugin validation fails, IDEA's `PATH` likely differs from your shell's. Set the "Start Command" in settings to the full binary path (e.g., `/usr/local/bin/claude` or `/usr/local/bin/codex`)
+1. Run `claude --version` (or `codex --version` / `opencode --version`) in a terminal to verify the command is available. If it fails, the CLI is not yet set up — follow the respective installation guide
+2. If the terminal works but the plugin validation fails, IDEA's `PATH` likely differs from your shell's. Set the "Start Command" in settings to the full binary path (e.g., `/usr/local/bin/claude`, `/usr/local/bin/codex`, or `/usr/local/bin/opencode`)
+
+### OpenCode says "command not found", "OpenCode V2 is required", or "model not in the list" — what do I do?
+
+1. **Command not found**: run `opencode --version`. If it doesn't exist, install OpenCode V2. Windows Desktop users can point the Start Command directly at `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe`
+2. **OpenCode V2 is required**: the plugin only supports V2 (output like `opencode v2.x.x`). V1 config is incompatible — upgrade the CLI
+3. **Model not in the list**: run `opencode auth login` for the provider, and check that your `provider/model` appears in `opencode models`. A `models` timeout is reported explicitly and never silently allowed
+4. **Empty model**: the OpenCode tab requires a model (`provider/model`, optionally `#variant`); there is no "use default model" switch
 
 ### How do I configure a remote platform connection?
 

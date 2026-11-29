@@ -8,7 +8,7 @@
 
 一款 IntelliJ IDEA 插件，通过会话管理、增量评审、AI 智能评审、自动化规则和评论系统，帮助你高效完成代码评审
 
-[![Version](https://img.shields.io/badge/version-2026.5.4-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
+[![Version](https://img.shields.io/badge/version-2026.5.7-blue.svg)](https://plugins.jetbrains.com/plugin/29361-code-review-plus)
 [![IDEA Version](https://img.shields.io/badge/IDEA-2025.2+-orange.svg)](https://www.jetbrains.com/idea/)
 
 </div>
@@ -70,6 +70,7 @@ Code Review Plus 从四个方向解决这些问题：
 - 会话数据自动保存在本地，IDEA 重启后自动恢复
 - 同一个项目可以同时管理多个评审会话
 - 不同项目的评审数据互相独立
+- 支持从 `git worktree` 检出的项目：`.git` 是指向该 worktree gitdir 的文件时同样会被识别为 Git 仓库；从 linked worktree 开始评审时，源分支默认选中该 worktree 当前检出的分支
 - 会话名称可随时修改：会话列表中右键，或点击统计面板中分支信息上方的会话名称；取消、留空或名称未变化时不会提交
 
 ### 状态跟踪
@@ -132,6 +133,8 @@ Code Review Plus 从四个方向解决这些问题：
 
 **悬浮评论**：当关联的代码块在分支更新后发生变化，评论会被保留但标记为"悬浮"。你仍然可以查看评论创建时的原始代码。
 
+**源码编辑器评论图标**：开启「在源码编辑器中显示评论图标」后，当前分支与评审会话分支一致时，插件会在源码文件的行号栏显示该会话的评论图标。点击图标打开评论详情，右键可标记状态、删除或同步评论。图标会根据会话快照与当前文档的行号差异自动映射，脏文件、未保存编辑和会话刷新后仍保持正确位置；分支不一致或评论锚点行已被删除时不显示。该开关默认关闭。
+
 ### 远程 MR/PR 评审 [GitLab & GitHub]
 
 将已有的 GitLab Merge Request 或 GitHub Pull Request 转为本地评审会话，评审完成后把评论同步回远端，形成完整的评审闭环。
@@ -178,7 +181,7 @@ AI 评审支持**全量评审**（对会话中所有未评审代码块）和**�
 2. 在 AI 评审前已经被创建的评论信息，在 AI 评审时会传递给 AI，AI 通过这些数据可以避免再次检查已经发现的问题，同时辅助发现其他问题；
 3. AI 在评审完成后会提交评论，这方便我们对评审产物的管理，同时也能作为再次评审时的数据支撑；
 
-AI 评审支持 **Claude Code CLI**（Anthropic）和 **Codex CLI**（OpenAI）两种引擎，AI 评审和 AI 修复可以分别独立选择使用哪个 CLI 工具，也可以混用。评审过程中，输出面板顶部实时显示倒计时和剩余时间。评审树中的文件夹图标会根据目录类型（模块目录、源码根、测试源码根等）显示不同的图标，目录结构一目了然。
+AI 评审支持 **Claude Code CLI**（Anthropic）、**Codex CLI**（OpenAI）和 **OpenCode V2**（`opencode` CLI）三种引擎，AI 评审和 AI 修复可以分别独立选择使用哪个 CLI 工具，也可以混用。评审过程中，输出面板顶部实时显示倒计时和剩余时间。评审树中的文件夹图标会根据目录类型（模块目录、源码根、测试源码根等）显示不同的图标，目录结构一目了然。
 
 > **前提条件**：根据你选择的 AI 引擎，安装并配置对应的 CLI 工具。详见 [AI 评审](#ai-评审-premium) 章节。
 
@@ -295,7 +298,7 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 | <img src="images/delete.svg" width="16" height="16">  | 删除会话 | 删除当前会话及所有关联数据                                |
 | <img src="images/run.svg" width="16" height="16">     | 评审操作 | 下拉菜单，包含自动评审、AI 评审和 AI 修复三项，tooltip 动态显示当前不可用原因 |
 | <img src="images/run.svg" width="16" height="16">     | 自动评审 | 对当前会话执行自动评审规则（基于规则的快速评审）                     |
-| <img src="images/run.svg" width="16" height="16">     | AI 评审 | 启动 AI 评审（Claude Code CLI 或 Codex CLI），对所有未评审代码块进行三专家并行智能评审  |
+| <img src="images/run.svg" width="16" height="16">     | AI 评审 | 启动 AI 评审（Claude Code CLI / Codex CLI / OpenCode V2），对所有未评审代码块进行三专家并行智能评审  |
 | <img src="images/run.svg" width="16" height="16">     | AI 修复 | 一键让 AI 修复当前会话所有待处理评论指出的问题（需在设置中手动开启）  |
 | <img src="images/show.svg" width="16" height="16">    | 视图切换 | 在 Diff Block 列表和评论列表之间切换                     |
 | <img src="images/filter.svg" width="16" height="16">  | 状态筛选 | 按评审状态或变更类型筛选文件                               |
@@ -314,6 +317,15 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 **Diff Block 列表视图**下可按评审状态筛选：全部 / 未评审 / 通过 / 问题。
 
 **评论列表视图**下可按评论状态筛选：待处理 / 无需处理 / 已处理，也可按变更类型筛选。
+
+### 会话详情搜索
+
+会话详情视图的搜索框支持三种匹配：**文件路径**、**评论内容**、**代码内容**（最低优先级，仅在 Diff Block 列表视图生效）。
+
+- 代码内容只搜当前会话文件的新侧代码；查询去掉首尾空白后不足 3 个字符不触发，命中在后台计算、可取消，结果可能标记为部分结果。
+- 当前分支必须与会话评审分支一致。工作区提交等于会话快照且该文件无本地改动时，只展示命中的 Diff Block；否则退化为按文件定位（展示该文件全部 diff，不把文件隐藏）。
+- 打开命中的文件或 Block 时，diff 右侧用与「在文件内查找」相同的配色高亮全部命中（单文件上限 1000 处）。
+- 搜索框右侧的计数会说明代码搜索为何未参与、是否仍在进行、是否为部分结果、是否已退化为按文件定位。
 
 ### 统计面板
 
@@ -354,7 +366,7 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 
 ### 规则总览
 
-规则按功能分为七大类，共 25 条，在设置面板中以分类树形式展示。
+规则按功能分为七大类，在设置面板中以分类树形式展示。
 
 | 分类 | 规则 | 说明 | 默认 |
 |---|---|---|---|
@@ -362,17 +374,18 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 |  | 禁止通配符导入（import *） | 新增 `import xxx.*` | 开 |
 | **代码缺陷** | 并发 Bug 检测 | Spring 单例 Bean 共享可变状态（static 与实例字段；prototype 等作用域豁免实例字段） | 开 |
 |  | 条件路径空指针检测 | 条件分支上的潜在空指针解引用 | 开 |
-|  | 精度陷阱检测 | 浮点相等比较、`BigDecimal` 等值判断 | 开 |
-|  | 循环内数据库查询检测（N+1） | 循环体内发起数据库调用 | **关** |
+|  | 精度陷阱检测 | 浮点相等比较、`BigDecimal` 误用（含 `new BigDecimal(double, MathContext)`）、int 乘法溢出进 long、前端 Long 字段缺少序列化注解 | 开 |
+|  | 循环内数据库查询检测（N+1） | 循环体内发起数据库调用（含 `JdbcTemplate` / `EntityManager` / `SqlSession` / `MongoTemplate`、`@Mapper`、Stream 与方法引用边界） | 开 |
+|  | 数据库查询条件失效检测 | IN 条件未判空/判空集、Wrapper / Example 条件全部为条件式导致全表扫描或全表写；覆盖 MyBatis-Plus、tk.mybatis Example、注解 SQL 与 Mapper XML | **关** |
 | **编码质量** | 调试代码残留 | `System.out` / `printStackTrace` / Kotlin 裸 `println` | 开 |
 |  | TODO / FIXME 注释 | 新增的待办注释 | 开 |
 |  | 未使用方法/常量检测 | 死方法、死常量、`private final` 死字段 | **关** |
-| **Spring 框架** | Spring 循环依赖检测 | Bean 构造器循环依赖 | 开 |
+| **Spring 框架** | Spring 循环依赖检测 | Bean 构造器循环依赖；`@Import` / `@Bean` / 延迟获取（`ObjectProvider`、`@Lookup`、`getBean(X.class)`）建边 | 开 |
 |  | Spring 注入问题检测 | 注入方式与字段可见性 | 开 |
-|  | `@Transactional` 使用问题检测 | 自调用失效、异常回滚配置 | 开 |
-| **Redis 规则** | Redis 缓存击穿检测 | 热点 key 缺少互斥或空值缓存 | 开 |
-|  | Redis 未设置 TTL 检测 | `set` 未带过期时间 | 开 |
-|  | Redis 危险命令检测 | `KEYS` / `FLUSHALL` 等阻塞或清库命令 | 开 |
+|  | `@Transactional` 使用问题检测 | 自调用失效（含类级注解与继承链）、异常回滚配置、`readOnly` 写操作 | 开 |
+| **Redis 规则** | Redis 缓存击穿检测 | 热点 key 缺少互斥或空值缓存（锁须成对持有；已释放的锁不再视为已加锁） | 开 |
+|  | Redis 未设置 TTL 检测 | `set` 未带过期时间（Spring Data Redis / Jedis / Redisson；Hash 等无 TTL 重载的族不纳入） | 开 |
+|  | Redis 危险命令检测 | `KEYS` / `FLUSHALL` / `CONFIG` / `MONITOR` 等阻塞、清库或管理命令（清库类按强制级） | 开 |
 | **IDE 检查** | IDE 错误检查 | 调用 IDEA 全部检查器（含 SonarLint 等第三方），错误级别 | 开 |
 |  | IDE 警告检查 | 同上，警告级别 | **关** |
 |  | IDE 弱警告检查 | 同上，弱警告级别 | **关** |
@@ -384,7 +397,11 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 |  | 重命名 | 文件仅重命名或移动，内容不变 | 开 |
 |  | 文档和测试代码 | 文档类文件与 `src/test/` 等测试目录下的变更 | 开 |
 
-> 标 **关** 的 4 条规则默认不启用，需在设置面板手动开启。
+> 标 **关** 的规则默认不启用，需在设置面板手动开启。
+>
+> 注：`LOOP_DB_QUERY`（循环内数据库查询检测）自本版起改为默认开启，但**只影响新装用户**——启用列表是落盘配置，存量用户升级后保持原有开关状态。
+>
+> 注：`DB_CONDITION_DEGRADATION`（数据库查询条件失效检测）是实验性规则，出厂默认关闭；动态条件查询在存量项目里非常普遍，误报面需要真实语料验证后再评估是否默认开启。
 
 每条规则的完整检测口径、误报排除边界与规则 ID 见 [自动评审规则清单](docs/architecture/autoreview/规则清单.md)。
 
@@ -409,7 +426,7 @@ Code Review Plus 采用 Freemium 模式：**自动评审和 AI 评审功能需�
 
 AI 评审利用 AI CLI 结合插件内嵌的 **MCP Server** 实现完全自主的代码评审。三个专家 Agent 并行运行，覆盖规范、安全和 SQL 三个维度，自动发现人工容易遗漏的深层问题。
 
-同时支持 **Claude Code CLI**（Anthropic）和 **Codex CLI**（OpenAI）两种 AI 引擎，可在设置中自由切换。
+同时支持 **Claude Code CLI**（Anthropic）、**Codex CLI**（OpenAI）和 **OpenCode V2**（`opencode` CLI）三种 AI 引擎，可在设置中自由切换，也可以为评审和修复分别选择。
 
 ### 前置条件
 
@@ -430,9 +447,25 @@ claude -p "hi"     # 确认登录有效，应返回正常响应
 codex --version    # 确认命令可找到
 ```
 
+**使用 OpenCode V2**
+
+参照 [OpenCode 官方文档](https://opencode.ai/docs/) 安装 **V2**（插件不支持 V1），并完成模型 provider 登录：
+```bash
+opencode --version              # 应输出 opencode v2.x.x
+opencode auth login             # 按提示登录模型 provider（如 opencode-go）
+opencode models                 # 确认要用的 provider/model 在列表中
+```
+
+OpenCode 的设置项：
+- **启动命令**：默认 `opencode`。若 `opencode` 不在 IDEA 的 `PATH` 上，请填写二进制绝对路径。Windows Desktop 用户可指向其内置 sidecar：`%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe`（版本与 CLI 相同）。
+- **模型（必填）**：格式为 `provider/model`，可带推理强度变体 `provider/model#variant`（例如 `opencode-go/deepseek-v4.1-flash`）。插件不提供「使用默认模型」开关，未填写或模型不在 `opencode models` 列表时会阻止启动并给出提示。
+- OpenCode 仅通过 **MCP** 与插件通信；全局选择 Skill 模式时会自动按 MCP 执行并提示一次。
+- 评审 / 修复会加载项目根目录的 `AGENTS.md`；插件不修改你的 `~/.config/opencode` 或项目 `opencode.json`。
+- 会话可能写入你的 OpenCode 数据库（插件不做数据库隔离）；如在意留痕，可在 OpenCode 中自行清理会话。
+
 **在插件设置中验证连通性**
 
-进入 `Settings → Tools → Code Review Plus → AI Review`，在对应的"启动命令"一栏点击**验证**按钮，插件会执行版本检测命令确认命令可达。
+进入 `Settings → Tools → Code Review Plus → AI 设置`，在对应的"启动命令"一栏点击**验证 / 测试**按钮，插件会执行版本检测命令确认命令可达。
 
 如果命令在终端可用但插件验证失败，通常是 IDEA 的 `PATH` 环境变量与终端不一致导致的。此时可以在"启动命令"中填入 CLI 工具的完整路径（如 `/usr/local/bin/claude`）。
 
@@ -442,7 +475,7 @@ AI 评审是付费功能，需要有效的 Code Review Plus Premium 许可证。
 
 **⚠️ 代码安全提示**
 
-AI 评审会将代码的 diff 内容发送给 Claude API 进行分析。**在使用前，请务必确认此操作符合所在公司或团队的数据安全规范**，包括但不限于：代码保密协议、数据出境限制等。如有疑问，请先咨询内部安全团队或法务部门。
+AI 评审会将代码的 diff 内容发送给所选 AI 引擎对应的模型 provider 进行分析。**在使用前，请务必确认此操作符合所在公司或团队的数据安全规范**，包括但不限于：代码保密协议、数据出境限制等。如有疑问，请先咨询内部安全团队或法务部门。
 
 ### 工作原理
 
@@ -452,9 +485,9 @@ IDEA 插件
   ├─ 启动 HTTP API Server（localhost:随机端口）
   │    └─ 提供三个 REST 端点：start_review / get_review_blocks / submit_problem
   │
-  └─ 并行启动三个 AI CLI 子进程（Claude Code CLI 或 Codex CLI，由设置决定）
+  └─ 并行启动三个 AI CLI 子进程（Claude Code CLI / Codex CLI / OpenCode V2，由设置决定）
        │
-       ├─ [通信方式] MCP 工具调用 或 Skill 调用（两者均支持）
+       ├─ [通信方式] MCP 工具调用 或 Skill 调用（Claude / Codex 两者均支持；OpenCode 仅 MCP）
        │
        ├─ 编码质量审查专家
        ├─ 安全和稳定性审查专家
@@ -469,6 +502,14 @@ IDEA 插件
 
 每个 Agent 产生的问题会自动提交到插件数据库，触发 UI 刷新，问题代码块标记为"自动问题"状态。
 
+> OpenCode 的进程模型略有不同：每批评审会启动一个仅监听 `127.0.0.1` 的私有 `opencode serve`（随机端口 + 随机密码），三个专家通过 `opencode run --server` 复用它；插件会先等待 MCP 连接就绪再启动专家，避免首批会话看不到工具。MCP 工具在 OpenCode 侧的名字带 `crp_` 前缀（如 `crp_crp-start-review`），插件已自动改写提示词。
+
+### 评审快照与工作区
+
+AI 评审会钉住会话创建时的快照 commit：开始评审时要求当前分支与会话一致，且 `HEAD` 等于会话记录的 `sourceCommit`。若分支已有新提交，插件会提示刷新会话或切回快照 commit，而不是静默评审另一份代码。
+
+未提交的改动不会阻断评审：受审文件会被标记为「工作区有未提交改动」，AI 通过只读 git 命令从快照读取内容；不支持 shell / git 的客户端会跳过这些文件并在结果中列出。评审启动前的快照、Node.js、未评审计数与 CLI 校验全部在后台执行，不会冻结 IDE。
+
 ### 使用方法
 
 #### 全量 AI 评审
@@ -481,7 +522,7 @@ IDEA 插件
 
 #### 查看实时输出
 
-评审开始后，会弹出实时输出对话框，包含三个 Tab（规范、安全、SQL），分别显示对应专家的工作日志。工具调用会以 `● start_review()` 等简洁格式显示，完成后显示耗时和费用摘要。
+评审开始后，会弹出实时输出对话框，包含三个专家 Tab（规范、安全、SQL）和一个 **Summary** Tab。前三个 Tab 分别显示对应专家的工作日志，工具调用会以 `● start_review()` 等简洁格式显示；Summary 汇总本次结果、原因、总耗时，以及每个专家的耗时 / 退出码 / 输出量 / 截断行数、MCP 工具调用与成功提交数、Provider 上报的 token / cost（未上报显示 `-`）。每次运行结束还会向 IDE 日志写入一行 `AI_REVIEW_SUMMARY`，便于复制反馈。
 
 弹窗最小化后，通知栏会有一个"查看输出"的快捷按钮，随时可以重新打开。
 
@@ -491,13 +532,13 @@ AI 评审只处理 **UNREVIEWED（未评审）** 状态的代码块。已通过�
 
 ### 配置 AI 评审
 
-进入 `Settings → Tools → Code Review Plus → AI Review` 进行配置：
+进入 `Settings → Tools → Code Review Plus → AI 设置` 进行全局配置：
 
 **AI 引擎选择**
 
 | 设置项      | 说明                                            | 默认值             |
 |----------|-----------------------------------------------|-----------------|
-| 评审引擎     | 选择 AI 评审使用的 CLI 工具：Claude Code CLI 或 Codex CLI | Claude Code CLI |
+| 评审引擎     | 选择 AI 评审使用的 CLI 工具：Claude Code CLI / Codex CLI / OpenCode V2 | Claude Code CLI |
 | 修复引擎     | 选择 AI 修复使用的 CLI 工具：可与评审引擎相同，也可独立选择            | Claude Code CLI |
 
 **Claude Code CLI 配置**
@@ -514,15 +555,26 @@ AI 评审只处理 **UNREVIEWED（未评审）** 状态的代码块。已通过�
 | 启动命令   | CLI 可执行文件路径，若 codex 命令不在 PATH 中可填写完整路径         | `codex`  |
 | 模型     | 指定使用的模型（如 `o4-mini`），留空使用默认                     | 空（CLI 默认） |
 
+**OpenCode V2 配置**
+
+| 设置项   | 说明                                                                                                                     | 默认值        |
+|-------|------------------------------------------------------------------------------------------------------------------------|------------|
+| 启动命令  | OpenCode V2 CLI 可执行文件路径；若 `opencode` 不在 PATH 中可填写完整路径。Windows Desktop 用户可填 `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe` | `opencode` |
+| 模型    | **必填**，格式 `provider/model`，可带 `#variant`（如 `opencode-go/deepseek-v4.1-flash`）；模型必须已在 `opencode models` 列表中存在                     | 空（必须填写）    |
+
+> OpenCode 页签中的「测试」按钮会执行四步全链路自检：版本门禁 → 启动 MCP Server → 启动私有 server 并等待 MCP 就绪 → 用 `run --server` 调用带前缀的工具 → 清理。它比 Claude / Codex 的测试更完整，建议首次配置后先跑一次。
+
 **共享配置**
 
 | 设置项        | 说明                                                                                      | 默认值       |
 |------------|-----------------------------------------------------------------------------------------|-----------|
 | 启用 AI 评审   | 全局开关                                                                                    | 启用        |
-| Prompt 语言  | 评审问题输出语言，`zh` 为中文，`en` 为英文，请设置为自己常用语言                                                  | 跟随 IDE 语言 |
+| AI 评论语言 | AI 创建评审评论时使用的语言，`zh` 为中文，`en` 为英文，请设置为自己常用语言                                                | 跟随 IDE 语言 |
 | 超时时间（分钟）   | 单次评审的最长等待时间，留空使用自适应超时（每 50 个文件 5 分钟，最少 5 分钟），没有特殊需求时不需要调整，如果发现 AI 无法在默认时间内评审完成，可以适当延长时间 | 自适应       |
 
-**项目级配置**
+**项目级配置（评审专家设置）**
+
+项目级配置位于全局 AI 设置页下的子页：`Settings → Tools → Code Review Plus → AI 设置 → 评审专家设置`。这些配置只对当前项目生效，不会同步到其他项目。
 
 | 设置项          | 说明                                                                    | 默认值 |
 |--------------|-----------------------------------------------------------------------|-----|
@@ -533,7 +585,7 @@ AI 评审只处理 **UNREVIEWED（未评审）** 状态的代码块。已通过�
 
 ### 自定义补充规则
 
-自定义补充规则是项目级配置，允许团队为 AI 专家添加额外的评审要求，例如团队特定的编码规范、数据库访问方式、分层架构约束等。这些规则会注入到所有专家的系统提示词中。
+自定义补充规则是项目级配置，在 `Settings → Tools → Code Review Plus → AI 设置 → 评审专家设置` 中维护，允许团队为 AI 专家添加额外的评审要求，例如团队特定的编码规范、数据库访问方式、分层架构约束等。这些规则会注入到所有专家的系统提示词中。
 
 ### 三个专家的评审维度
 
@@ -577,7 +629,7 @@ AI 评审只处理 **UNREVIEWED（未评审）** 状态的代码块。已通过�
 
 AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需手动定位、理解问题、再逐行改代码。AI 修复会读取评论中的问题描述和代码行号，在本地对源文件进行修改。
 
-支持的修复引擎与 AI 评审相同：**Claude Code CLI** 或 **Codex CLI**，可在设置中独立配置。
+支持的修复引擎与 AI 评审相同：**Claude Code CLI**、**Codex CLI** 或 **OpenCode V2**，可在设置中独立配置。
 
 ### 使用方法
 
@@ -591,7 +643,7 @@ AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需�
 
 ### 工作方式
 
-- 按文件维度并发执行，最多同时处理 5 个文件，同一文件内按行号顺序逐条修复
+- 按文件逐个串行执行（一次只处理一个文件），同一文件内按行号顺序逐条修复；修复 Agent 会执行项目构建，串行可避免多个构建互相争用，总耗时约等于各文件耗时之和
 - 修复过程实时输出到弹窗，可随时查看 AI 的操作日志
 - 修复完成后自动刷新文件列表，可对比确认修改结果
 - 修复仅修改本地代码文件，不会自动提交或推送
@@ -651,15 +703,24 @@ AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需�
 |-------------------|------------------------------------------------------------------------|---------|
 | 报告导出语言            | 导出报告使用的语言                                                              | English |
 | 添加评论时自动标记问题       | 添加评论时将关联的代码块自动标记为"问题"                                                  | 关闭      |
+| 在源码编辑器中显示评论图标 | 当前分支与评审会话一致时，在源码文件行号栏显示该会话的评论图标；关闭时不做任何 DB/Git/映射计算 | 关闭      |
 | 显示 Diff Block 工具栏 | 在 Diff 视图的每个代码块左侧显示操作工具栏，可快速切换 diff block                              | 关闭      |
+| 评审状态筛选设置 | 下拉选择筛选范围：筛选文件（默认，显示符合条件的文件下所有 Diff Block）或筛选 Diff（只显示符合条件的 Diff Block，没有命中 Diff 的文件也会隐藏）；变更类型与路径搜索仍按文件过滤 | 筛选文件 |
 | 分支更新检测            | 自动检测远程/本地分支是否有新提交并提醒                                                      | 开启      |
 | 分支更新自动刷新         | 检测到分支更新时自动刷新评审会话，无需手动点击                                               | 关闭      |
 | Diff Block 拆分优化       | 新增 Java/Kotlin 源文件按方法/构造函数/内部类自动拆分；修改文件中纯增量 hunk 也按方法闭包拆分，使评审粒度更细 | 关闭      |
 | 导出目录模式            | 选择相对路径或固定路径                                                            | 相对路径    |
 | 自动评审规则配置          | 配置自动评审规则的启用状态和全局选项                                                     | 见上文     |
-| AI 评审配置           | 配置 AI 引擎（Claude Code CLI / Codex CLI）、模型、专家开关、自定义规则等，详见 AI 评审章节        | 见上文     |
+| AI 设置             | 配置全局 AI 引擎（Claude Code CLI / Codex CLI / OpenCode V2）、模型、交互方式与共享选项，详见 AI 评审章节        | 见上文     |
+| 评审专家设置（项目级子页）    | 配置项目级评审专家开关与自定义规则                                                       | 见上文     |
 | AI 修复配置           | 配置 AI 修复使用的引擎（可与评审引擎独立选择）；启用后工具栏和评论右键菜单会显示"AI 修复"入口，默认关闭需手动开启 | 关闭      |
 | 远程平台配置           | 管理 GitLab/GitHub 远程连接与 Token（添加 / 编辑 / 删除 / 测试连接），支持 fine-grained token，Token 安全存储于 IDEA PasswordSafe | 见上文     |
+
+### 试验性小工具
+
+`Tools` → `Code Review Plus` → `试验性功能...` 中提供仍在验证中的小工具，默认全部关闭：
+
+- **复制代码坐标**：开启后，编辑器右键菜单出现「复制代码坐标」。光标未选中内容时复制 `项目相对路径:行号`；选中代码块时复制 `项目相对路径:起始行-结束行`。路径统一使用 `/`，文件不在项目内时回退为绝对路径，可直接粘贴给 AI Agent 定位代码。
 
 ---
 
@@ -709,6 +770,7 @@ AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需�
 - **善用评论列表视图**：集中查看所有评论，快速定位未处理的问题
 - **定期清理悬浮评论**：代码更新后的悬浮评论如果已不再需要，及时删除
 - **配置自动评审规则**：根据团队规范启用合适的规则，减少重复劳动
+- **开启「复制代码坐标」**：在 `Tools` → `Code Review Plus` → `试验性功能...` 中开启后，可一键把当前行或代码块复制成 `路径:行号` / `路径:起-止`，发给 AI Agent 精确定位代码
 
 ---
 
@@ -752,7 +814,7 @@ AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需�
 
 ### IDEA 内置检查规则（Platform Error/Warning）是什么？
 
-这三条规则利用 IDEA 平台内置的代码检查功能分析新增代码。它会调用 IDEA 已加载的所有检查器（包括第三方插件注册的检查，如 SonarLint），在新增的代码块上运行并报告问题。如果你安装了 SonarLint 等代码检查插件，它们的检查结果也可能被自动评审捕获。
+IDE 检查规则利用 IDEA 平台内置的代码检查功能分析新增代码。它会调用 IDEA 已加载的所有检查器（包括第三方插件注册的检查，如 SonarLint），在新增的代码块上运行并报告问题。如果你安装了 SonarLint 等代码检查插件，它们的检查结果也可能被自动评审捕获。
 
 ### Spring 规则需要额外配置吗？
 
@@ -764,11 +826,11 @@ AI 评审找出问题后，你可以一键让 AI 直接修复代码——无需�
 
 ### AI 评审需要网络连接吗？
 
-是的。AI 评审调用的是 Claude Code CLI，Claude Code CLI 在执行过程中需要连接你指定的 API 服务器。插件本身（MCP Server 和数据库）均在本地运行，不访问任何第三方服务器。
+是的。AI 评审调用的是你选择的 AI 引擎（Claude Code CLI / Codex CLI / OpenCode V2），该引擎在执行过程中需要连接对应的模型 API 服务器。插件本身（MCP Server、OpenCode 私有 server 和数据库）均在本地运行，不访问任何第三方服务器。
 
 ### AI 评审会产生 API 费用吗？
 
-是的。AI 评审底层调用 Anthropic Claude API，会产生 token 消耗费用。实际费用取决于代码量和模型选择，每个评审会话通常在 $0.01～$0.5 范围内。评审完成后，输出弹窗中会显示本次评审的总费用。
+是的。AI 评审底层调用所选 AI 引擎的模型 provider API，会产生 token 消耗费用。实际费用取决于代码量和模型选择，每个评审会话通常在 $0.01～$0.5 范围内。评审完成后，输出弹窗中会显示本次评审的总费用（费用信息由各 CLI 提供，OpenCode 的事件流会显示每个 step 的 cost / tokens）。
 
 ### AI 评审执行时间多久？
 
@@ -793,9 +855,9 @@ AI 评审负责**发现问题**，AI 修复负责**解决问题**。两者独立
 
 是的，AI 修复会直接修改本地源文件。建议在执行 AI 修复前通过 Git 保存当前状态（通常工作区有未提交的代码即可）。修复完成后请人工检查结果，确认代码行为符合预期后再提交。
 
-### Codex CLI 和 Claude Code CLI 哪个更好？
+### Claude Code CLI、Codex CLI 和 OpenCode 哪个更好？
 
-两者各有侧重：Claude Code 在代码理解和自主工具调用方面更成熟；Codex 适合已有 OpenAI API Key 的用户，无需额外注册。建议根据团队实际情况和已有的 API 资源选择，也可以混用（如用 Claude Code 评审、Codex 修复）。
+三者各有侧重：Claude Code 在代码理解和自主工具调用方面更成熟；Codex 适合已有 OpenAI API Key 的用户，无需额外注册；OpenCode V2 适合已经在使用 OpenCode 或希望统一到同一套 provider / 模型登录状态的团队（模型必填，且需要通过 `opencode models` 校验）。建议根据团队实际情况和已有的 API 资源选择，也可以混用（如用 Claude Code 评审、OpenCode 修复）。
 
 ### AI 评审提示"当前分支不匹配"怎么办？
 
@@ -805,6 +867,13 @@ AI 评审会校验当前 Git 分支是否与评审会话的分支一致。如果
 
 1. 在终端执行 `claude --version` 验证命令是否可用。若无法执行，说明 Claude Code CLI 环境尚未配置好，请参照[官方文档](https://docs.anthropic.com/zh-CN/docs/claude-code/getting-started)完成安装和登录
 2. 如果终端可用但插件验证失败，通常是 IDEA 的 `PATH` 与终端不一致导致的。在设置中将"Claude 启动命令"改为完整路径（如 `/usr/local/bin/claude`）即可解决
+
+### AI 评审提示"opencode 命令未找到 / 需要 OpenCode V2 / 模型不在列表"怎么办？
+
+1. **命令未找到**：在终端执行 `opencode --version`。若命令不存在，请安装 OpenCode V2；Windows Desktop 用户可直接把设置中的启动命令指向 `%LOCALAPPDATA%\Programs\@opencodedesktop\resources\opencode-cli.exe`
+2. **需要 OpenCode V2**：插件只支持 V2（输出形如 `opencode v2.x.x`）。V1 的配置结构不兼容，请升级 CLI
+3. **模型不在列表**：确认已执行 `opencode auth login` 登录对应 provider，并检查 `opencode models` 中是否存在填写的 `provider/model`；`opencode models` 超时会明确提示重试，不会静默放行
+4. **模型为空**：OpenCode 页签要求必填模型（`provider/model`，可带 `#variant`），没有「使用默认模型」开关
 
 ### 如何配置远程平台连接？
 
